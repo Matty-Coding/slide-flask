@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Esercizio sulla request di flask</title>
+
+    <style>
+      form {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid black;
+        gap: 10px;
+        padding: 10px;
+      }
+
+      button {
+        width: fit-content;
+      }
+    </style>
+  </head>
+  <body>
+    <form action="{{ url_for('register') }}" method="post">
+      <input type="hidden" name="csrf-token" value="PeYXqxu4YoPj6FtfM47SQw" />
+
+      <div>
+        <label for="username">Username</label>
+        <input
+          type="text"
+          name="username"
+          id="username"
+          placeholder="Inserisci username"
+        />
+      </div>
+      <div>
+        <label for="email">Email</label>
+        <input
+          type="email"
+          name="email"
+          id="email"
+          placeholder="Inserisci email"
+        />
+      </div>
+      <div>
+        <label for="password">Password</label>
+        <input
+          type="password"
+          name="password"
+          id="password"
+          placeholder="******"
+        />
+      </div>
+
+      <button type="submit">Invia dati</button>
+    </form>
+  </body>
+</html>

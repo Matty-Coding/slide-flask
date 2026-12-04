@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>prova pagina con jinja2</title>
+  </head>
+  <body>
+    <table>
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Cognome</th>
+          <th>Anni</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for utente in lista_utenti %}
+        <tr>
+          <td>{{ utente.nome }}</td>
+          <td>{{ utente.cognome }}</td>
+          <td>{{ utente.anni }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <!-- 
+    <script>
+      const tbody = document.querySelector("tbody");
+
+      async function getData() {
+        const response = await fetch("http://localhost:5000/prova");
+        return await response.json();
+      }
+
+      function displayData(data) {
+        data.forEach((element) => {
+          const tr = document.createElement("tr");
+          const td1 = document.createElement("td");
+          const td2 = document.createElement("td");
+          const td3 = document.createElement("td");
+          td1.textContent = element.nome;
+          td2.textContent = element.cognome;
+          td3.textContent = element.anni;
+
+          tr.append(td1, td2, td3);
+          tbody.appendChild(tr);
+        });
+      }
+
+      getData().then((data) => displayData(data));
+    </script> -->
+  </body>
+</html>
