@@ -98,7 +98,7 @@ curl "http://127.0.0.1:5000/saluta-sicura?nome=<script>alert('XSS')</script>"
 
 > **Pericolo**: con `f"<h1>{nome}</h1>"`, concatenazione (`+`) o `.format()` stai mescolando *codice HTML* e *dati utente* nella stessa stringa. Il browser non può distinguerli ed esegue tutto ciò che sembra un tag o uno script.
 
-> **Regola pratica**: `escape()` trasforma `<`, `>`, `&`, `'` e `"` nelle rispettive entità HTML (`&lt;`, `&gt;`, ecc.). Il browser le **mostra come testo** sullo schermo invece di eseguirle. Nel **Capitolo 6** vedremo che i template **Jinja2** applicano questo escape **automaticamente** su tutte le variabili `{{ ... }}`.
+> **Regola pratica**: `escape()` trasforma `<`, `>`, `&`, `'` e `"` nelle rispettive entità HTML (`&lt;`, `&gt;`, ecc.). Il browser le **mostra come testo** sullo schermo invece di eseguirle. I template **Jinja2** applicano questo escape **automaticamente** su tutte le variabili `{{ ... }}`.
 
 ---
 
@@ -161,7 +161,7 @@ Da questo momento in poi, **chiunque** visiti `GET /tasks` riceverà la pagina c
 
 ## XSS e furto di cookie
 
-Nel Capitolo 5 abbiamo visto come impostare un cookie con `resp.set_cookie("utente", "Mario")`. Se un sito è vulnerabile a XSS, uno script iniettato può leggere i cookie del browser tramite `document.cookie` e inviarli a un server esterno controllato dall'attaccante:
+Abbiamo visto come impostare un cookie con `resp.set_cookie("utente", "Mario")`. Se un sito è vulnerabile a XSS, uno script iniettato può leggere i cookie del browser tramite `document.cookie` e inviarli a un server esterno controllato dall'attaccante:
 
 ```html
 <script>
