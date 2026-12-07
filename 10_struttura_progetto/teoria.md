@@ -9,17 +9,46 @@ Passare da un `app.py` monolitico a una struttura modulare permette di scalare i
 ```text
 todolist/
 ├── app/
-│   ├── __init__.py          # Application Factory: create_app()
-│   ├── extensions.py        # Istanze delle estensioni (db, login_manager, csrf...)
-│   ├── models/              # Modelli del database (es. task.py, user.py)
-│   ├── blueprints/          # Route divise per dominio (es. main.py, tasks.py, auth.py)
-│   ├── templates/           # Template HTML Jinja2 (organizzati per blueprint)
-│   └── static/              # CSS, JS, immagini
-├── config.py                # Classi di configurazione (Dev, Test, Prod)
-├── run.py                   # Entry point per avviare l'app
-├── .env                     # Variabili d'ambiente e segreti (NON committare)
-├── .gitignore               # File e cartelle esclusi da Git
-└── requirements.txt         # Dipendenze Python del progetto
+│   ├── __init__.py              # Application Factory: create_app()
+│   ├── extensions.py            # Istanze delle estensioni (db, login_manager, csrf...)
+│   ├── exceptions.py            # Eccezioni applicative personalizzate (es. TaskNotFoundError)
+│   ├── models/                  # Modelli del database
+│   │   ├── __init__.py
+│   │   ├── user.py
+│   │   └── task.py
+│   ├── blueprints/              # Moduli funzionali separati (routes + services)
+│   │   ├── users/
+│   │   │   ├── __init__.py      # Definizione Blueprint users_bp
+│   │   │   ├── routes.py        # Endpoint HTTP (/users/login, /users/profilo)
+│   │   │   └── services.py      # Logica di business utenti (registrazione, ricerca)
+│   │   └── tasks/
+│   │       ├── __init__.py      # Definizione Blueprint tasks_bp
+│   │       ├── routes.py        # Endpoint HTTP (/tasks/, /tasks/nuova)
+│   │       └── services.py      # Logica di business task (creazione, completamento)
+│   ├── templates/               # Template HTML Jinja2
+│   │   ├── base.html
+│   │   ├── users/
+│   │   │   ├── login.html
+│   │   │   └── profilo.html
+│   │   ├── tasks/
+│   │   │   ├── lista.html
+│   │   │   └── nuova.html
+│   │   └── errors/
+│   │       └── 404.html
+│   └── static/                  # Asset statici
+│       ├── css/style.css
+│       └── js/app.js
+├── scripts/                     # Script standalone di manutenzione o popolamento
+│   ├── seed_db.py               # Popola il DB con dati iniziali
+│   └── cleanup_tasks.py         # Pulizia periodica task completati
+├── data/                        # Dati locali, file JSON di import/export, DB SQLite
+│   ├── init_tasks.json
+│   └── todolist.db
+├── config.py                    # Classi di configurazione (Dev, Test, Prod)
+├── run.py                       # Entry point per avviare l'app
+├── .env                         # Variabili d'ambiente e segreti (NON committare)
+├── .gitignore                   # File e cartelle esclusi da Git
+└── requirements.txt             # Dipendenze Python del progetto
 ```
 
 ---
@@ -104,27 +133,121 @@ def create_app(config_class=DevelopmentConfig):
     sess.init_app(app)
 
     # Registra i Blueprint
-    from app.blueprints.main import main_bp
+    from app.blueprints.users import users_bp
     from app.blueprints.tasks import tasks_bp
 
-    app.register_blueprint(main_bp)
+    app.register_blueprint(users_bp, url_prefix="/users")
     app.register_blueprint(tasks_bp, url_prefix="/tasks")
 
     return app
 ```
 
-### `app/blueprints/tasks.py`
-Ogni Blueprint raggruppa route, template e logica di una specifica area funzionale.
+### Eccezioni personalizzate (`app/exceptions.py`)
+Separare gli errori di dominio permette ai `services.py` di lanciare eccezioni chiare che le route traducono in risposte HTTP.
 
 ```python
-from flask import Blueprint, render_template
+# File: app/exceptions.py
+class AppError(Exception):
+    """Eccezione base dell'applicazione."""
 
-tasks_bp = Blueprint("tasks", __name__)
+
+class TaskNotFoundError(AppError):
+    """Sollevata quando un task richiesto non esiste."""
+
+
+class EmailGiaRegistrataError(AppError):
+    """Sollevata in registrazione se l'email è già presente."""
+```
+
+### Blueprint `tasks` (view pulite + service separato)
+Le **route** si occupano solo di HTTP (`request`, `render_template`, `redirect`, `abort`); la logica di business e le query stanno in **`services.py`**.
+
+```python
+# File: app/blueprints/tasks/services.py
+from app.extensions import db
+from app.models.task import Task
+from app.exceptions import TaskNotFoundError
+
+
+def lista_task_utente(user_id: int) -> list[Task]:
+    return db.session.scalars(db.select(Task).where(Task.user_id == user_id)).all()
+
+
+def completa_task(task_id: int) -> Task:
+    task = db.session.get(Task, task_id)
+    if not task:
+        raise TaskNotFoundError(f"Task {task_id} non trovato")
+    task.completato = True
+    db.session.commit()
+    return task
+```
+
+```python
+# File: app/blueprints/tasks/routes.py
+from flask import render_template, redirect, url_for, abort
+from flask_login import login_required, current_user
+from app.blueprints.tasks import tasks_bp
+from app.blueprints.tasks import services
+from app.exceptions import TaskNotFoundError
 
 
 @tasks_bp.route("/")
+@login_required
 def lista():
-    return render_template("tasks/lista.html")
+    tasks = services.lista_task_utente(current_user.id)
+    return render_template("tasks/lista.html", tasks=tasks)
+
+
+@tasks_bp.route("/<int:task_id>/completa", methods=["POST"])
+@login_required
+def completa(task_id: int):
+    try:
+        services.completa_task(task_id)
+    except TaskNotFoundError:
+        abort(404)
+    return redirect(url_for("tasks.lista"))
+```
+
+### Blueprint `users` (struttura speculare)
+```python
+# File: app/blueprints/users/services.py
+from app.extensions import db
+from app.models.user import User
+from app.exceptions import EmailGiaRegistrataError
+
+
+def registra_utente(username: str, email: str, password: str) -> User:
+    esiste = db.session.scalar(db.select(User).where(User.email == email))
+    if esiste:
+        raise EmailGiaRegistrataError("Email già in uso")
+    utente = User(username=username, email=email)
+    utente.set_password(password)
+    db.session.add(utente)
+    db.session.commit()
+    return utente
+```
+
+```python
+# File: app/blueprints/users/routes.py
+from flask import render_template, request, redirect, url_for, flash
+from app.blueprints.users import users_bp
+from app.blueprints.users import services
+from app.exceptions import EmailGiaRegistrataError
+
+
+@users_bp.route("/registrazione", methods=["GET", "POST"])
+def registrazione():
+    if request.method == "POST":
+        try:
+            services.registra_utente(
+                request.form["username"],
+                request.form["email"],
+                request.form["password"],
+            )
+            return redirect(url_for("users.login"))
+        except EmailGiaRegistrataError as e:
+            flash(str(e), "errore")
+    return render_template("users/login.html")
 ```
 
 ---
